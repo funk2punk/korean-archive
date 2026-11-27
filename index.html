@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KOREAN ARCHIVE VINTAGE — Telegram Mini App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Telegram WebApp SDK stub/integration -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #EAEAEA;
+            color: #111111;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Hide scrollbars for horizontal filter chips */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+        @keyframes pulseStar {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+        }
+        .star-pulse {
+            animation: pulseStar 1.8s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-black selection:text-white">
+
+    <!-- Mobile App Frame Container (simulates Telegram Mini App viewport on desktop, full width on mobile) -->
+    <div id="app" class="max-w-[480px] mx-auto bg-white min-h-screen shadow-2xl relative flex flex-col border-x border-zinc-200">
+        
+        <!-- Top Role Switcher Banner (for testing roles seamlessly) -->
+        <div class="bg-zinc-950 text-white px-3 py-2 text-[11px] flex items-center justify-between gap-2 border-b border-zinc-800">
+            <span class="text-zinc-400 uppercase tracking-wider font-semibold shrink-0">Режим:</span>
+            <div class="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                <button onclick="setRole('customer')" id="role-btn-customer" class="role-btn px-2 py-1 rounded-[2px] font-medium transition whitespace-nowrap">
+                    Покупатель
+                </button>
+                <button onclick="setRole('buyer')" id="role-btn-buyer" class="role-btn px-2 py-1 rounded-[2px] font-medium transition whitespace-nowrap">
+                    @funk3punk (Корея)
+                </button>
+                <button onclick="setRole('seller')" id="role-btn-seller" class="role-btn px-2 py-1 rounded-[2px] font-medium transition whitespace-nowrap">
+                    @tatdimitriy (РФ)
+                </button>
+            </div>
+        </div>
+
+        <!-- Sticky Brandshop-style Header -->
+        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-zinc-200">
+            <div class="px-4 py-3.5 flex items-center justify-between">
+                <div>
+                    <h1 class="text-[15px] font-extrabold tracking-[0.14em] uppercase leading-none text-zinc-950">
+                        KOREAN ARCHIVE
+                    </h1>
+                    <p class="text-[10px] font-semibold tracking-[0.26em] uppercase text-zinc-400 mt-1">
+                        VINTAGE &amp; STREETWEAR
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <!-- Search Toggle -->
+                    <button onclick="toggleSearch()" class="w-9 h-9 flex items-center justify-center rounded-[2px] border border-zinc-200 hover:border-zinc-900 transition" title="Поиск">
+                        <svg class="w-4 h-4 text-zinc-800" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <path d="M21 21l-4.35-4.35"></path>
+                        </svg>
+                    </button>
+                    <!-- Info / Rules Button -->
+                    <button onclick="openInfoModal()" class="w-9 h-9 flex items-center justify-center rounded-[2px] border border-zinc-200 hover:border-zinc-900 transition text-xs font-bold" title="Как заказать">
+                        ?
+                    </button>
+                </div>
+            </div>
+
+            <!-- Collapsible Search Bar -->
+            <div id="search-bar" class="hidden px-4 pb-3">
+                <div class="relative">
+                    <input type="text" id="search-input" oninput="renderCatalog()" placeholder="Поиск по бренду, модели или размеру..." 
+                        class="w-full bg-zinc-100 text-xs px-3 py-2.5 rounded-[2px] border border-transparent focus:border-zinc-900 focus:bg-white outline-none transition">
+                    <button onclick="clearSearch()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-900 text-xs">✕</button>
+                </div>
+            </div>
+
+            <!-- Primary Section Tabs (В наличии РФ / Скоро в РФ Корея / Архив) -->
+            <div class="grid grid-cols-3 border-t border-zinc-200 bg-zinc-50 text-center">
+                <button onclick="setSection('in_stock')" id="tab-in_stock" class="section-tab py-2.5 px-1 text-[11px] font-bold uppercase tracking-wider border-b-2 transition">
+                    В наличии <span id="count-in_stock" class="ml-0.5 text-[10px] opacity-60">0</span>
+                </button>
+                <button onclick="setSection('incoming')" id="tab-incoming" class="section-tab py-2.5 px-1 text-[11px] font-bold uppercase tracking-wider border-b-2 transition">
+                    Скоро в РФ <span id="count-incoming" class="ml-0.5 text-[10px] opacity-60">0</span>
+                </button>
+                <button onclick="setSection('archive')" id="tab-archive" class="section-tab py-2.5 px-1 text-[11px] font-bold uppercase tracking-wider border-b-2 transition">
+                    Архив <span id="count-archive" class="ml-0.5 text-[10px] opacity-60">0</span>
+                </button>
+            </div>
+
+            <!-- Category Filter Pills -->
+            <div class="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-t border-zinc-100 bg-white">
+                <button onclick="setCategory('all')" data-cat="all" class="cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-wide transition whitespace-nowrap">
+                    Все
+                </button>
+                <button onclick="setCategory('fleece')" data-cat="fleece" class="cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-wide transition whitespace-nowrap">
+                    Олимпийки и флис
+                </button>
+                <button onclick="setCategory('jackets')" data-cat="jackets" class="cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-wide transition whitespace-nowrap">
+                    Куртки
+                </button>
+                <button onclick="setCategory('bags')" data-cat="bags" class="cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-wide transition whitespace-nowrap">
+                    Рюкзаки
+                </button>
+            </div>
+        </header>
+
+        <!-- Admin Context Bar (visible only for @funk3punk or @tatdimitriy) -->
+        <div id="admin-banner" class="hidden bg-zinc-100 border-b border-zinc-200 px-4 py-3 flex items-center justify-between gap-2">
+            <div>
+                <p id="admin-role-title" class="text-xs font-bold text-zinc-900"></p>
+                <p id="admin-role-desc" class="text-[11px] text-zinc-500 leading-tight mt-0.5"></p>
+            </div>
+            <button onclick="openEditorModal()" class="shrink-0 bg-zinc-950 hover:bg-zinc-800 text-white text-[11px] font-bold uppercase tracking-wider px-3 py-2 rounded-[2px] transition flex items-center gap-1.5 shadow-sm">
+                <span>+ Добавить</span>
+            </button>
+        </div>
+
+        <!-- Section Contextual Banner for Customers -->
+        <div id="section-info-banner" class="px-4 pt-3"></div>
+
+        <!-- Main Catalog Grid -->
+        <main class="flex-1 px-4 py-3">
+            <div id="catalog-grid" class="grid grid-cols-2 gap-3">
+                <!-- Cards injected via JS -->
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="hidden py-16 text-center">
+                <p class="text-xs font-bold uppercase tracking-widest text-zinc-400">Позиций пока нет</p>
+                <p class="text-xs text-zinc-500 mt-1">Попробуйте выбрать другую категорию или раздел</p>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="mt-8 border-t border-zinc-200 px-4 py-6 bg-zinc-50 text-zinc-500 text-[11px]">
+            <div class="flex items-center justify-between font-bold text-zinc-900 uppercase tracking-wider">
+                <span>KOREAN ARCHIVE VINTAGE</span>
+                <span>SEOUL → RUSSIA</span>
+            </div>
+            <p class="mt-2 leading-relaxed">
+                Отборный винтаж и стритвир из Южной Кореи. Проверка на оригинальность перед выкупом.
+            </p>
+            <div class="mt-3 pt-3 border-t border-zinc-200 flex items-center justify-between text-[11px]">
+                <span>Продавец (РФ): <a href="https://t.me/tatdimitriy" target="_blank" class="text-zinc-950 font-semibold underline">@tatdimitriy</a></span>
+                <span>Байер (Корея): <a href="https://t.me/funk3punk" target="_blank" class="text-zinc-950 font-semibold underline">@funk3punk</a></span>
+            </div>
+            <div id="admin-reset-wrap" class="hidden mt-4 pt-3 border-t border-zinc-200 text-center">
+                <button onclick="resetDemoData()" class="text-[11px] text-red-600 hover:underline font-medium">
+                    Сбросить демо-каталог к исходным 8 позициям
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ==================== MODAL 1: PRODUCT DETAIL ==================== -->
+    <div id="detail-modal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full max-w-[480px] max-h-[92vh] overflow-y-auto rounded-t-[6px] sm:rounded-[4px] shadow-2xl animate-fade-in flex flex-col">
+            <!-- Modal Top Bar -->
+            <div class="sticky top-0 z-20 bg-white/95 backdrop-blur-xs px-4 py-3 border-b border-zinc-200 flex items-center justify-between">
+                <span id="detail-status-pill" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-[2px]"></span>
+                <button onclick="closeDetailModal()" class="w-8 h-8 flex items-center justify-center rounded-[2px] bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-bold text-sm">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Image Gallery -->
+            <div class="relative bg-zinc-100 aspect-[4/4] w-full overflow-hidden border-b border-zinc-200">
+                <img id="detail-main-img" src="" alt="" class="w-full h-full object-cover">
+                <div id="detail-thumbs" class="absolute bottom-3 left-3 right-3 flex gap-2 overflow-x-auto no-scrollbar"></div>
+            </div>
+
+            <!-- Product Info -->
+            <div class="p-4 space-y-4">
+                <div>
+                    <div class="flex items-baseline justify-between gap-2">
+                        <h2 id="detail-brand" class="text-base font-extrabold uppercase tracking-wide text-zinc-950"></h2>
+                        <span id="detail-price" class="text-lg font-extrabold text-zinc-950 whitespace-nowrap"></span>
+                    </div>
+                    <p id="detail-title" class="text-sm text-zinc-600 mt-0.5"></p>
+                </div>
+
+                <!-- Specs Grid -->
+                <div class="grid grid-cols-2 gap-2 bg-zinc-50 p-3 rounded-[2px] border border-zinc-200 text-xs">
+                    <div>
+                        <span class="text-zinc-400 block text-[10px] uppercase font-semibold">Размер</span>
+                        <span id="detail-size" class="font-bold text-zinc-900"></span>
+                    </div>
+                    <div>
+                        <span class="text-zinc-400 block text-[10px] uppercase font-semibold">Состояние</span>
+                        <span id="detail-condition" class="font-bold text-zinc-900"></span>
+                    </div>
+                    <div class="col-span-2 pt-2 border-t border-zinc-200">
+                        <span class="text-zinc-400 block text-[10px] uppercase font-semibold">Замеры и детали</span>
+                        <span id="detail-measurements" class="font-medium text-zinc-800"></span>
+                    </div>
+                </div>
+
+                <!-- Description -->
+                <div>
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1">Описание</h3>
+                    <p id="detail-desc" class="text-xs text-zinc-700 leading-relaxed whitespace-pre-line"></p>
+                </div>
+
+                <!-- Reservation Info Banner if reserved -->
+                <div id="detail-reserved-note" class="hidden bg-amber-50 border border-amber-200 p-3 rounded-[2px] text-xs text-amber-900">
+                    <span class="font-bold">⭐ Забронировано за 10 Telegram Stars.</span> Вещь закреплена за покупателем до прибытия в РФ. Вы можете уточнить у <a href="https://t.me/tatdimitriy" target="_blank" class="underline font-semibold">@tatdimitriy</a>, если бронь освободится.
+                </div>
+
+                <!-- Admin Controls inside Detail Modal -->
+                <div id="detail-admin-actions" class="hidden pt-3 border-t border-zinc-200 space-y-2">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Управление позицией</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="detail-edit-btn" class="py-2.5 px-3 bg-zinc-900 text-white text-xs font-bold uppercase tracking-wider rounded-[2px] hover:bg-zinc-800">
+                            ✎ Редактировать / Фото
+                        </button>
+                        <button id="detail-arrive-btn" class="hidden py-2.5 px-3 bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider rounded-[2px] hover:bg-emerald-800">
+                            ✓ Прибыло в РФ
+                        </button>
+                        <button id="detail-toggle-reserve-btn" class="py-2.5 px-3 border border-zinc-300 text-zinc-900 text-xs font-bold uppercase tracking-wider rounded-[2px] hover:bg-zinc-100">
+                            Снять / Поставить резерв
+                        </button>
+                        <button id="detail-sold-btn" class="py-2.5 px-3 border border-zinc-300 text-zinc-900 text-xs font-bold uppercase tracking-wider rounded-[2px] hover:bg-zinc-100">
+                            В архив (Продано)
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sticky Bottom Customer Action Bar -->
+            <div id="detail-customer-footer" class="sticky bottom-0 bg-white border-t border-zinc-200 p-4">
+                <!-- Populated dynamically -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: TELEGRAM STARS RESERVATION (10 ⭐) ==================== -->
+    <div id="stars-modal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-[400px] rounded-[4px] overflow-hidden shadow-2xl animate-fade-in">
+            <div class="bg-zinc-950 text-white p-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-amber-400 text-lg star-pulse">⭐</span>
+                    <span class="text-xs font-extrabold uppercase tracking-wider">Telegram Stars Бронь</span>
+                </div>
+                <button onclick="closeStarsModal()" class="text-zinc-400 hover:text-white text-sm font-bold">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="flex items-center gap-3 bg-zinc-50 p-2.5 rounded-[2px] border border-zinc-200">
+                    <img id="stars-item-img" src="" class="w-14 h-14 object-cover rounded-[2px] bg-zinc-200 shrink-0">
+                    <div class="min-w-0">
+                        <p id="stars-item-brand" class="text-xs font-extrabold uppercase truncate"></p>
+                        <p id="stars-item-title" class="text-xs text-zinc-500 truncate"></p>
+                        <p id="stars-item-price" class="text-xs font-bold text-zinc-900 mt-0.5"></p>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-xs text-zinc-600 leading-relaxed">
+                    <p class="font-semibold text-zinc-900">Как работает бронь за 10 ⭐:</p>
+                    <ul class="space-y-1.5 list-disc pl-4">
+                        <li>Вещь закрепляется за вами на этапе доставки из Кореи в РФ.</li>
+                        <li>Статус в каталоге сразу меняется на <span class="font-bold text-amber-700">«В РЕЗЕРВЕ»</span> — другие покупатели не смогут её перехватить.</li>
+                        <li>По прибытии в Москву/РФ продавец <span class="font-semibold text-zinc-900">@tatdimitriy</span> пришлет вам детальные фото и замеры перед отправкой.</li>
+                    </ul>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Ваш Telegram @username для связи</label>
+                    <input type="text" id="stars-buyer-nick" placeholder="@username" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 text-xs focus:border-zinc-950 outline-none">
+                </div>
+
+                <button onclick="confirmStarsReservation()" class="w-full py-3 px-4 bg-amber-500 hover:bg-amber-600 text-zinc-950 font-extrabold text-xs uppercase tracking-wider rounded-[2px] transition flex items-center justify-center gap-2 shadow-sm">
+                    <span>Оплатить бронь • 10 ⭐</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 3: ADD / EDIT PRODUCT (DUAL ADMIN) ==================== -->
+    <div id="editor-modal" class="fixed inset-0 z-50 hidden bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full max-w-[480px] max-h-[92vh] overflow-y-auto rounded-t-[6px] sm:rounded-[4px] shadow-2xl animate-fade-in">
+            <div class="sticky top-0 z-20 bg-zinc-950 text-white px-4 py-3.5 flex items-center justify-between">
+                <span id="editor-modal-title" class="text-xs font-extrabold uppercase tracking-wider">Новая позиция</span>
+                <button onclick="closeEditorModal()" class="text-zinc-400 hover:text-white text-sm font-bold">✕</button>
+            </div>
+
+            <form id="product-form" onsubmit="saveProductForm(event)" class="p-4 space-y-3.5 text-xs">
+                <input type="hidden" id="edit-id">
+
+                <!-- Photo Upload Section -->
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+                        Фотографии товара (можно выбрать несколько)
+                    </label>
+                    <div id="editor-photos-preview" class="flex gap-2 overflow-x-auto pb-2"></div>
+                    <label class="mt-1 flex items-center justify-center gap-2 w-full py-2.5 px-3 border border-dashed border-zinc-400 rounded-[2px] bg-zinc-50 hover:bg-zinc-100 cursor-pointer transition font-semibold text-zinc-700">
+                        <span>📷 Загрузить фото с телефона / ПК</span>
+                        <input type="file" id="edit-photo-input" accept="image/*" multiple onchange="handlePhotoUpload(event)" class="hidden">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Бренд *</label>
+                        <input type="text" id="edit-brand" required placeholder="ADIDAS ORIGINALS" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none uppercase font-semibold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Категория *</label>
+                        <select id="edit-category" class="w-full border border-zinc-300 rounded-[2px] px-2.5 py-2 focus:border-zinc-950 outline-none bg-white">
+                            <option value="fleece">Олимпийки и флис</option>
+                            <option value="jackets">Куртки и ветровки</option>
+                            <option value="bags">Рюкзаки и сумки</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Название модели *</label>
+                    <input type="text" id="edit-title" required placeholder="Олимпийка Star Wars Darth Vader" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none">
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Размер *</label>
+                        <input type="text" id="edit-size" required placeholder="S (090)" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Цена (₽) *</label>
+                        <input type="number" id="edit-price" required placeholder="5500" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Состояние</label>
+                        <input type="text" id="edit-condition" placeholder="9/10 винтаж" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Статус и локация *</label>
+                    <select id="edit-status" class="w-full border border-zinc-300 rounded-[2px] px-2.5 py-2 focus:border-zinc-950 outline-none bg-white font-semibold">
+                        <option value="incoming">Скоро в РФ (Закуплено в Корее — доступна бронь 10 ⭐)</option>
+                        <option value="in_stock">В наличии (РФ — готово к отправке)</option>
+                        <option value="reserved">В резерве (Забронировано)</option>
+                        <option value="archive">Продано (В архив)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Замеры (длина, грудь, рукав)</label>
+                    <input type="text" id="edit-measurements" placeholder="Длина 64 см, грудь 50 см (можно заполнить позже в РФ)" class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1">Детальное описание</label>
+                    <textarea id="edit-desc" rows="3" placeholder="Артикул, год выпуска, особенности ткани, фурнитуры..." class="w-full border border-zinc-300 rounded-[2px] px-3 py-2 focus:border-zinc-950 outline-none"></textarea>
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button type="button" id="delete-product-btn" onclick="deleteCurrentProduct()" class="hidden px-3 py-3 border border-red-200 text-red-600 font-bold uppercase text-[11px] rounded-[2px] hover:bg-red-50">
+                        Удалить
+                    </button>
+                    <button type="submit" class="flex-1 py-3 bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold uppercase tracking-wider text-xs rounded-[2px] transition">
+                        Сохранить позицию
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 4: STORE INFO / HOW IT WORKS ==================== -->
+    <div id="info-modal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-[420px] rounded-[4px] overflow-hidden shadow-2xl animate-fade-in">
+            <div class="px-4 py-3.5 border-b border-zinc-200 flex items-center justify-between">
+                <span class="text-xs font-extrabold uppercase tracking-wider">Как устроен магазин</span>
+                <button onclick="closeInfoModal()" class="text-zinc-500 hover:text-zinc-950 font-bold text-sm">✕</button>
+            </div>
+            <div class="p-4 space-y-3 text-xs text-zinc-700 leading-relaxed">
+                <div class="p-3 bg-zinc-50 border border-zinc-200 rounded-[2px]">
+                    <p class="font-bold text-zinc-950 uppercase text-[11px]">1. Раздел «В наличии (РФ)»</p>
+                    <p class="mt-1">Вещи уже прошли проверку, отфотканы с замерами и находятся у главного продавца <a href="https://t.me/tatdimitriy" target="_blank" class="underline font-semibold">@tatdimitriy</a>. Отправка в день заказа (СДЭК / Почта / Авито).</p>
+                </div>
+                <div class="p-3 bg-amber-50/60 border border-amber-200 rounded-[2px]">
+                    <p class="font-bold text-zinc-950 uppercase text-[11px]">2. Раздел «Скоро в РФ (Корея)»</p>
+                    <p class="mt-1">Свежие находки байера <a href="https://t.me/funk3punk" target="_blank" class="underline font-semibold">@funk3punk</a> из Сеула и Кванджу. Любую свободную вещь можно поставить в резерв за <strong>10 ⭐ Telegram Stars</strong>, чтобы её не забрали до прилета посылки.</p>
+                </div>
+                <button onclick="closeInfoModal()" class="w-full py-2.5 bg-zinc-950 text-white font-bold uppercase tracking-wider text-xs rounded-[2px]">
+                    Понятно
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] hidden bg-zinc-950 text-white text-xs font-medium px-4 py-2.5 rounded-[2px] shadow-xl whitespace-nowrap"></div>
+
+    <script>
+        // =========================================================================
+        // 1. STUDIO-STYLE VECTOR ARTWORK GENERATOR (Crisp Brandshop-like Flat-lays)
+        // =========================================================================
+        function createGarmentArt(config) {
+            const { bg = '#F4F4F5', type, primary, secondary, accent, label, sublabel } = config;
+            let garmentSvg = '';
+
+            if (type === 'darth_track') {
+                // Adidas x Star Wars Darth Vader Track Top (White/Black/Red)
+                garmentSvg = `
+                    <!-- Sleeves -->
+                    <path d="M95 95 L45 145 L62 285 L86 285 L88 165 L105 135 Z" fill="#141414"/>
+                    <path d="M305 95 L355 145 L338 285 L314 285 L312 165 L295 135 Z" fill="#141414"/>
+                    <!-- 3 Stripes on shoulders -->
+                    <path d="M93 102 L55 140 M97 108 L59 146 M101 114 L63 152" stroke="#FFFFFF" stroke-width="3.5"/>
+                    <path d="M307 102 L345 140 M303 108 L341 146 M299 114 L337 152" stroke="#FFFFFF" stroke-width="3.5"/>
+                    <!-- White Torso -->
+                    <path d="M105 90 L295 90 L302 295 L98 295 Z" fill="#F8F8F8" stroke="#E4E4E7" stroke-width="2"/>
+                    <!-- Darth Vader Graphic Print -->
+                    <path d="M100 185 Q155 145 200 175 Q245 160 300 205 L302 295 L98 295 Z" fill="#18181B"/>
+                    <ellipse cx="152" cy="142" rx="34" ry="42" fill="#18181B"/>
+                    <path d="M135 135 L150 128 L168 135 L162 158 L142 158 Z" fill="#3F3F46"/>
+                    <path d="M168 112 Q188 122 195 145" stroke="#DC2626" stroke-width="4" fill="none"/>
+                    <!-- Collar & Cuffs -->
+                    <path d="M150 75 Q200 95 250 75 L258 95 Q200 112 142 95 Z" fill="#141414"/>
+                    <rect x="98" y="285" width="204" height="16" fill="#141414"/>
+                    <!-- Center Zipper -->
+                    <line x1="200" y1="98" x2="200" y2="295" stroke="#E5E5E5" stroke-width="4"/>
+                    <!-- Red Trefoil & Star Wars Logo -->
+                    <circle cx="248" cy="132" r="8" fill="#DC2626"/>
+                    <text x="248" y="152" font-family="Inter,sans-serif" font-weight="900" font-size="10" fill="#DC2626" text-anchor="middle">STAR WARS</text>
+                `;
+            } else if (type === 'nikecourt_fleece') {
+                // White Sherpa Half-Zip Anorak with Court Patch
+                garmentSvg = `
+                    <path d="M90 95 L42 150 L58 290 L86 290 L90 170 L105 135 Z" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="2"/>
+                    <path d="M310 95 L358 150 L342 290 L314 290 L310 170 L295 135 Z" fill="#FAFAFA" stroke="#E4E4E7" stroke-width="2"/>
+                    <path d="M100 88 L300 88 L306 296 L94 296 Z" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="2"/>
+                    <!-- High Fleece Funnel Neck -->
+                    <path d="M155 62 L245 62 L255 96 L145 96 Z" fill="#F5F5F4" stroke="#D6D3D1" stroke-width="2"/>
+                    <line x1="200" y1="64" x2="200" y2="175" stroke="#A8A29E" stroke-width="3"/>
+                    <!-- Court Patch -->
+                    <rect x="236" y="132" width="16" height="20" rx="2" fill="#FACC15" stroke="#111" stroke-width="1.5"/>
+                    <rect x="239" y="135" width="10" height="6" fill="#DC2626"/>
+                    <rect x="239" y="143" width="10" height="6" fill="#1D4ED8"/>
+                    <!-- Sleeve Text -->
+                    <text x="66" y="220" font-family="Inter,sans-serif" font-weight="800" font-size="11" fill="#A8A29E" transform="rotate(-84 66 220)" text-anchor="middle" letter-spacing="2">NIKECOURT</text>
+                `;
+            } else if (type === 'umbro_sherpa') {
+                // Cream Sherpa Jacket with Black Zip & Umbro Logo
+                garmentSvg = `
+                    <path d="M90 95 L42 150 L58 290 L86 290 L90 170 L105 135 Z" fill="#F5EFE6" stroke="#E2D9C8" stroke-width="2"/>
+                    <path d="M310 95 L358 150 L342 290 L314 290 L310 170 L295 135 Z" fill="#F5EFE6" stroke="#E2D9C8" stroke-width="2"/>
+                    <path d="M100 88 L300 88 L306 296 L94 296 Z" fill="#F7F2E9" stroke="#E2D9C8" stroke-width="2"/>
+                    <path d="M155 68 L245 68 L255 96 L145 96 Z" fill="#F5EFE6" stroke="#E2D9C8" stroke-width="2"/>
+                    <!-- Black Contrast Zip -->
+                    <line x1="200" y1="70" x2="200" y2="296" stroke="#18181B" stroke-width="5"/>
+                    <!-- Umbro Diamond -->
+                    <polygon points="245,126 263,134 245,142 227,134" fill="none" stroke="#18181B" stroke-width="2.5"/>
+                    <text x="245" y="155" font-family="Inter,sans-serif" font-weight="900" font-size="10" fill="#18181B" text-anchor="middle">UMBRO</text>
+                `;
+            } else if (type === 'tnf_sherpa') {
+                // Navy Sherpa with Red Trim & TNF Box Logo
+                garmentSvg = `
+                    <path d="M90 95 L42 150 L58 290 L86 290 L90 170 L105 135 Z" fill="#1E293B"/>
+                    <path d="M310 95 L358 150 L342 290 L314 290 L310 170 L295 135 Z" fill="#1E293B"/>
+                    <path d="M100 88 L300 88 L306 296 L94 296 Z" fill="#1E293B"/>
+                    <path d="M155 68 L245 68 L255 96 L145 96 Z" fill="#1E293B"/>
+                    <!-- Red Contrast Trim & Zip -->
+                    <path d="M155 68 L245 68" stroke="#DC2626" stroke-width="5"/>
+                    <line x1="200" y1="68" x2="200" y2="296" stroke="#DC2626" stroke-width="5"/>
+                    <path d="M115 230 L145 275 M285 230 L255 275" stroke="#DC2626" stroke-width="4"/>
+                    <!-- TNF Square Patch -->
+                    <rect x="234" y="128" width="24" height="22" fill="#F8FAFC"/>
+                    <text x="246" y="142" font-family="Inter,sans-serif" font-weight="900" font-size="7" fill="#111" text-anchor="middle">TNF</text>
+                `;
+            } else if (type === 'reebok_parka') {
+                // Black Long Windbreaker Parka
+                garmentSvg = `
+                    <path d="M150 62 Q200 45 250 62 L260 92 L140 92 Z" fill="#18181B"/>
+                    <path d="M92 92 L48 155 L64 292 L88 292 L92 175 L105 135 Z" fill="#18181B"/>
+                    <path d="M308 92 L352 155 L336 292 L312 292 L308 175 L295 135 Z" fill="#18181B"/>
+                    <path d="M102 88 L298 88 L308 315 L92 315 Z" fill="#141414"/>
+                    <!-- White Inner Zip Line -->
+                    <line x1="200" y1="90" x2="200" y2="315" stroke="#E4E4E7" stroke-width="3"/>
+                    <!-- Flap Pockets -->
+                    <rect x="112" y="220" width="64" height="48" fill="#1F1F23" stroke="#27272A" stroke-width="1.5"/>
+                    <rect x="224" y="220" width="64" height="48" fill="#1F1F23" stroke="#27272A" stroke-width="1.5"/>
+                    <text x="135" y="232" font-family="Inter,sans-serif" font-weight="700" font-size="7" fill="#D4D4D8">Reebok</text>
+                `;
+            } else if (type === 'makavelic_bag') {
+                // Black Rolltop Cordura Backpack
+                garmentSvg = `
+                    <!-- Top Handle -->
+                    <path d="M175 68 Q200 42 225 68" fill="none" stroke="#18181B" stroke-width="8" stroke-linecap="round"/>
+                    <!-- Main Body -->
+                    <rect x="115" y="74" width="170" height="225" rx="14" fill="#18181B"/>
+                    <!-- Top Flap & Leather Lash Tabs -->
+                    <rect x="118" y="82" width="164" height="92" rx="10" fill="#222226" stroke="#111" stroke-width="2"/>
+                    <rect x="148" y="112" width="18" height="36" rx="4" fill="#09090B" stroke="#3F3F46"/>
+                    <rect x="234" y="112" width="18" height="36" rx="4" fill="#09090B" stroke="#3F3F46"/>
+                    <!-- Vertical Straps & Buckles -->
+                    <rect x="150" y="170" width="14" height="128" fill="#09090B"/>
+                    <rect x="236" y="170" width="14" height="128" fill="#09090B"/>
+                    <rect x="146" y="182" width="22" height="16" rx="2" fill="#3F3F46"/>
+                    <rect x="232" y="182" width="22" height="16" rx="2" fill="#3F3F46"/>
+                    <!-- Makavelic Plate -->
+                    <rect x="180" y="232" width="40" height="24" rx="2" fill="#09090B" stroke="#52525B"/>
+                    <text x="200" y="247" font-family="Inter,sans-serif" font-weight="800" font-size="6" fill="#A1A1AA" text-anchor="middle">MAKAVELIC</text>
+                `;
+            } else if (type === 'tumi_bag') {
+                // Tumi Ballistic Nylon Backpack with Red Accent
+                garmentSvg = `
+                    <path d="M175 68 Q200 44 225 68" fill="none" stroke="#111111" stroke-width="9" stroke-linecap="round"/>
+                    <rect x="112" y="72" width="176" height="228" rx="24" fill="#141414"/>
+                    <!-- Top Leather Patch -->
+                    <rect x="176" y="92" width="48" height="24" rx="3" fill="#09090B" stroke="#3F3F46" stroke-width="1.5"/>
+                    <!-- Horizontal Leather Band + Red TUMI -->
+                    <rect x="114" y="128" width="172" height="12" fill="#09090B"/>
+                    <rect x="228" y="130" width="24" height="8" rx="1" fill="#DC2626"/>
+                    <text x="240" y="136" font-family="Inter,sans-serif" font-weight="900" font-size="6" fill="#FFF" text-anchor="middle">TUMI</text>
+                    <!-- Front Organizer Pockets -->
+                    <rect x="132" y="156" width="136" height="58" rx="8" fill="#1C1C1F" stroke="#27272A" stroke-width="2"/>
+                    <rect x="128" y="226" width="144" height="62" rx="6" fill="#1C1C1F" stroke="#27272A" stroke-width="2"/>
+                `;
+            } else if (type === 'nikesb_camo') {
+                // Nike SB Camo Skate Backpack
+                garmentSvg = `
+                    <rect x="122" y="72" width="156" height="226" rx="32" fill="#4D5D3C"/>
+                    <!-- Camo Blobs -->
+                    <path d="M135 100 Q175 85 190 120 Q165 145 130 130 Z" fill="#2E3524"/>
+                    <path d="M205 130 Q255 115 268 165 Q230 185 195 160 Z" fill="#6B5335"/>
+                    <path d="M130 180 Q180 175 195 220 Q150 245 126 215 Z" fill="#2E3524"/>
+                    <path d="M200 225 Q255 210 272 260 Q220 285 190 255 Z" fill="#3B472E"/>
+                    <!-- Black Skate Straps -->
+                    <rect x="122" y="128" width="156" height="16" fill="#111111"/>
+                    <rect x="122" y="232" width="156" height="16" fill="#111111"/>
+                    <!-- Nike SB Patch -->
+                    <rect x="212" y="125" width="38" height="22" rx="2" fill="#09090B" stroke="#52525B"/>
+                    <text x="231" y="139" font-family="Inter,sans-serif" font-weight="900" font-size="8" fill="#FFF" text-anchor="middle">NIKE SB</text>
+                `;
+            }
+
+            const svg = `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 380" width="400" height="380">
+                    <rect width="400" height="380" fill="${bg}"/>
+                    <!-- Subtle studio grid crosshairs -->
+                    <line x1="20" y1="20" x2="32" y2="20" stroke="#D4D4D8" stroke-width="1.5"/>
+                    <line x1="20" y1="20" x2="20" y2="32" stroke="#D4D4D8" stroke-width="1.5"/>
+                    <line x1="380" y1="20" x2="368" y2="20" stroke="#D4D4D8" stroke-width="1.5"/>
+                    <line x1="380" y1="20" x2="380" y2="32" stroke="#D4D4D8" stroke-width="1.5"/>
+                    ${garmentSvg}
+                    <text x="200" y="348" font-family="Inter,sans-serif" font-weight="700" font-size="11" fill="#71717A" text-anchor="middle" letter-spacing="2">${label}</text>
+                    <text x="200" y="363" font-family="Inter,sans-serif" font-weight="500" font-size="9" fill="#A1A1AA" text-anchor="middle" letter-spacing="1">${sublabel}</text>
+                </svg>
+            `;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // =========================================================================
+        // 2. INITIAL CATALOG DATA (Pre-populated with user's 8 real sourced items)
+        // =========================================================================
+        const INITIAL_PRODUCTS = [
+            {
+                id: 'item-1',
+                brand: 'ADIDAS ORIGINALS × STAR WARS',
+                title: 'Олимпийка Darth Vader Track Top (2010)',
+                category: 'fleece',
+                size: 'S (090)',
+                price: 5500,
+                status: 'incoming', // Скоро в РФ (Корея)
+                condition: '9/10 архивный винтаж',
+                measurements: 'Длина по спине 64 см, ширина груди 50 см',
+                desc: 'Редкая коллекционная коллаборация Adidas Originals × Star Wars 2010–2011 гг. (арт. P99576). Плотный трикотаж, крупный графический принт Дарта Вейдера, объемная красная вышивка на груди и оригинальный жаккардовый патч Star Wars на вороте.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'darth_track', label: 'ADIDAS × STAR WARS', sublabel: 'ART. P99576 • SEOUL ARCHIVE' })
+                ]
+            },
+            {
+                id: 'item-2',
+                brand: 'NIKECOURT',
+                title: 'Плюшевая кофта-анорак Sherpa Fleece',
+                category: 'fleece',
+                size: 'M',
+                price: 4800,
+                status: 'incoming',
+                condition: '9.5/10 отличное',
+                measurements: 'Длина 67 см, грудь 54 см (уточнится по прибытии в РФ)',
+                desc: 'Белоснежный густой флис-барашек с высоким воротом на молнии и нейлоновыми вставками на плечах и рукавах. Фирменный теннисный патч NikeCourt на груди и объемная вышивка по всей длине правого рукава.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'nikecourt_fleece', label: 'NIKECOURT FLEECE', sublabel: 'TENNIS HERITAGE COLLECTION' })
+                ]
+            },
+            {
+                id: 'item-3',
+                brand: 'UMBRO',
+                title: 'Флисовая куртка Sherpa Zip Jacket',
+                category: 'fleece',
+                size: 'L',
+                price: 4500,
+                status: 'incoming',
+                condition: '9/10 отличное',
+                measurements: 'Длина 69 см, грудь 57 см',
+                desc: 'Теплая флисовая олимпийка-барашек в молочно-кремовом оттенке. Контрастная черная центральная молния, боковые карманы и вышитый ромб Umbro на груди.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'umbro_sherpa', label: 'UMBRO SHERPA', sublabel: 'CREAM / BLACK ZIP' })
+                ]
+            },
+            {
+                id: 'item-4',
+                brand: 'THE NORTH FACE',
+                title: 'Флисовая куртка Sherpa Fleece',
+                category: 'fleece',
+                size: 'M',
+                price: 5200,
+                status: 'incoming',
+                condition: '9/10 отличное',
+                measurements: 'Длина 66 см, грудь 53 см',
+                desc: 'Темно-синий плюшевый флис The North Face с контрастной красной окантовкой ворота, молнии и карманов. Фирменный квадратный патч бренда на груди.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'tnf_sherpa', label: 'THE NORTH FACE', sublabel: 'NAVY / RED TRIM FLEECE' })
+                ]
+            },
+            {
+                id: 'item-5',
+                brand: 'REEBOK',
+                title: 'Удлиненная парка-ветровка с капюшоном',
+                category: 'jackets',
+                size: 'S/M',
+                price: 4200,
+                status: 'in_stock', // В наличии (РФ)
+                condition: '9/10 отличное',
+                measurements: 'Длина 76 см, ширина подмышками 52 см, рукав от плеча 61 см',
+                desc: 'Практичная черная парка-ветровка на межсезонье. Глубокий капюшон с утяжками, ветрозащитная планка на кнопках, накладные карманы с клапанами и минималистичный логотип Reebok Delta.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'reebok_parka', label: 'REEBOK PARKA', sublabel: 'IN STOCK • RUSSIA' })
+                ]
+            },
+            {
+                id: 'item-6',
+                brand: 'MAKAVELIC',
+                title: 'Городской рюкзак-роллтоп Cordura',
+                category: 'bags',
+                size: 'One Size (~24L)',
+                price: 6900,
+                status: 'in_stock',
+                condition: '9/10 отличное',
+                measurements: 'Высота 48 см, ширина 30 см, глубина 15 см',
+                desc: 'Культовый японский стритвир-бренд рюкзаков Makavelic. Износостойкая черная ткань Cordura, отделка натуральной кожей, металлический шильдик бренда, боковые сетчатые карманы и защищенный отсек под ноутбук.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'makavelic_bag', label: 'MAKAVELIC TOKYO', sublabel: 'CORDURA ROLLTOP BACKPACK' })
+                ]
+            },
+            {
+                id: 'item-7',
+                brand: 'TUMI ALPHA',
+                title: 'Рюкзак из баллистического нейлона',
+                category: 'bags',
+                size: 'One Size',
+                price: 11500,
+                status: 'in_stock',
+                condition: '8.5/10 отличное',
+                measurements: 'Высота 43 см, ширина 32 см, глубина 18 см',
+                desc: 'Оригинальный рюкзак Tumi из фирменного неубиваемого баллистического нейлона FXT с кожаными вставками. Множество продуманных отделений-органайзеров, мягкий отсек для ноутбука и красный металлический логотип.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'tumi_bag', label: 'TUMI ALPHA', sublabel: 'BALLISTIC NYLON SERIES' })
+                ]
+            },
+            {
+                id: 'item-8',
+                brand: 'NIKE SB',
+                title: 'Скейт-рюкзак Camo со стрепами',
+                category: 'bags',
+                size: 'One Size',
+                price: 3900,
+                status: 'incoming',
+                condition: '9/10 отличное',
+                measurements: 'Высота 45 см, ширина 29 см, глубина 14 см',
+                desc: 'Классический рюкзак линейки Nike Skateboarding в лесном камуфляже с усиленным дном и двумя передними стрепами на липучках для крепления скейтборда.',
+                reservedBy: '',
+                photos: [
+                    createGarmentArt({ type: 'nikesb_camo', label: 'NIKE SB SKATE', sublabel: 'WOODLAND CAMO PACK' })
+                ]
+            }
+        ];
+
+        // =========================================================================
+        // 3. STATE & STORAGE MANAGEMENT
+        // =========================================================================
+        const STORAGE_KEY = 'korean_archive_vintage_v1';
+        let products = [];
+        let currentRole = 'customer'; // 'customer' | 'buyer' (@funk3punk) | 'seller' (@tatdimitriy)
+        let currentSection = 'in_stock'; // 'in_stock' | 'incoming' | 'archive'
+        let currentCategory = 'all'; // 'all' | 'fleece' | 'jackets' | 'bags'
+        let activeProductId = null;
+        let editorPhotosBuffer = [];
+
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    products = JSON.parse(saved);
+                } else {
+                    products = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+                    saveState();
+                }
+            } catch (e) {
+                products = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+            }
+
+            // Auto-detect Telegram WebApp user if opened inside real Telegram
+            if (window.Telegram && window.Telegram.WebApp) {
+                const tg = window.Telegram.WebApp;
+                tg.ready();
+                tg.expand();
+                const username = tg.initDataUnsafe?.user?.username?.toLowerCase();
+                if (username === 'funk3punk') currentRole = 'buyer';
+                if (username === 'tatdimitriy') currentRole = 'seller';
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+            } catch (e) {
+                showToast('Внимание: локальное хранилище переполнено фото');
+            }
+        }
+
+        function resetDemoData() {
+            products = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+            saveState();
+            renderAll();
+            showToast('Каталог сброшен к исходным 8 позициям');
+        }
+
+        // =========================================================================
+        // 4. NAVIGATION & ROLE SWITCHING
+        // =========================================================================
+        function setRole(role) {
+            currentRole = role;
+            renderAll();
+            const labels = {
+                customer: 'Режим покупателя',
+                buyer: 'Админка закупщика (@funk3punk)',
+                seller: 'Админка главного продавца (@tatdimitriy)'
+            };
+            showToast(labels[role]);
+        }
+
+        function setSection(section) {
+            currentSection = section;
+            renderAll();
+        }
+
+        function setCategory(cat) {
+            currentCategory = cat;
+            renderAll();
+        }
+
+        function toggleSearch() {
+            const bar = document.getElementById('search-bar');
+            bar.classList.toggle('hidden');
+            if (!bar.classList.contains('hidden')) {
+                document.getElementById('search-input').focus();
+            }
+        }
+
+        function clearSearch() {
+            document.getElementById('search-input').value = '';
+            renderCatalog();
+        }
+
+        // =========================================================================
+        // 5. RENDERING UI
+        // =========================================================================
+        function formatPrice(num) {
+            return Number(num).toLocaleString('ru-RU') + ' ₽';
+        }
+
+        function getStatusMeta(status) {
+            switch (status) {
+                case 'in_stock':
+                    return { text: 'В НАЛИЧИИ • РФ', badgeClass: 'bg-zinc-950 text-white' };
+                case 'incoming':
+                    return { text: 'СКОРО В РФ • КОРЕЯ', badgeClass: 'bg-white text-zinc-950 border border-zinc-900' };
+                case 'reserved':
+                    return { text: '⭐ В РЕЗЕРВЕ (10 ⭐)', badgeClass: 'bg-amber-400 text-zinc-950' };
+                case 'archive':
+                    return { text: 'ПРОДАНО', badgeClass: 'bg-zinc-200 text-zinc-600' };
+                default:
+                    return { text: status, badgeClass: 'bg-zinc-900 text-white' };
+            }
+        }
+
+        function renderAll() {
+            // 1. Update Role Switcher buttons
+            ['customer', 'buyer', 'seller'].forEach(r => {
+                const btn = document.getElementById(`role-btn-${r}`);
+                if (r === currentRole) {
+                    btn.className = 'role-btn px-2 py-1 rounded-[2px] font-bold bg-white text-zinc-950 transition whitespace-nowrap';
+                } else {
+                    btn.className = 'role-btn px-2 py-1 rounded-[2px] font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+                }
+            });
+
+            // 2. Admin Banner & Footer Reset
+            const adminBanner = document.getElementById('admin-banner');
+            const adminResetWrap = document.getElementById('admin-reset-wrap');
+            if (currentRole === 'buyer' || currentRole === 'seller') {
+                adminBanner.classList.remove('hidden');
+                adminResetWrap.classList.remove('hidden');
+                if (currentRole === 'buyer') {
+                    document.getElementById('admin-role-title').textContent = 'Байер Корея • @funk3punk';
+                    document.getElementById('admin-role-desc').textContent = 'Добавляйте выкупленные вещи в «Скоро в РФ» прямо с телефона';
+                } else {
+                    document.getElementById('admin-role-title').textContent = 'Главный продавец • @tatdimitriy';
+                    document.getElementById('admin-role-desc').textContent = 'Приемка посылок в РФ, загрузка детальных фото, замеры и продажи';
+                }
+            } else {
+                adminBanner.classList.add('hidden');
+                adminResetWrap.classList.add('hidden');
+            }
+
+            // 3. Counts & Section Tabs
+            const counts = {
+                in_stock: products.filter(p => p.status === 'in_stock').length,
+                incoming: products.filter(p => p.status === 'incoming' || p.status === 'reserved').length,
+                archive: products.filter(p => p.status === 'archive').length
+            };
+            document.getElementById('count-in_stock').textContent = `(${counts.in_stock})`;
+            document.getElementById('count-incoming').textContent = `(${counts.incoming})`;
+            document.getElementById('count-archive').textContent = `(${counts.archive})`;
+
+            ['in_stock', 'incoming', 'archive'].forEach(sec => {
+                const tab = document.getElementById(`tab-${sec}`);
+                if (sec === currentSection) {
+                    tab.className = 'section-tab py-2.5 px-1 text-[11px] font-extrabold uppercase tracking-wider border-b-2 border-zinc-950 text-zinc-950 bg-white transition';
+                } else {
+                    tab.className = 'section-tab py-2.5 px-1 text-[11px] font-semibold uppercase tracking-wider border-b-2 border-transparent text-zinc-400 hover:text-zinc-700 transition';
+                }
+            });
+
+            // 4. Category Pills
+            document.querySelectorAll('.cat-pill').forEach(pill => {
+                if (pill.dataset.cat === currentCategory) {
+                    pill.className = 'cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-bold uppercase tracking-wide bg-zinc-950 text-white transition whitespace-nowrap';
+                } else {
+                    pill.className = 'cat-pill px-3 py-1.5 rounded-[2px] text-[11px] font-semibold uppercase tracking-wide bg-zinc-100 text-zinc-600 hover:bg-zinc-200 transition whitespace-nowrap';
+                }
+            });
+
+            // 5. Contextual Info Banner
+            const infoBanner = document.getElementById('section-info-banner');
+            if (currentSection === 'incoming') {
+                infoBanner.innerHTML = `
+                    <div class="bg-amber-50 border border-amber-200 px-3 py-2.5 rounded-[2px] flex items-center justify-between gap-2">
+                        <p class="text-[11px] text-amber-950 leading-snug">
+                            <span class="font-bold">Закуплено в Корее:</span> можно поставить бронь за <span class="font-extrabold">10 ⭐</span> до прилета в РФ.
+                        </p>
+                        <span class="text-base shrink-0">✈️</span>
+                    </div>
+                `;
+            } else if (currentSection === 'in_stock') {
+                infoBanner.innerHTML = `
+                    <div class="bg-zinc-50 border border-zinc-200 px-3 py-2 rounded-[2px] flex items-center justify-between text-[11px] text-zinc-600">
+                        <span>Проверено в РФ • Отправка СДЭК / Авито</span>
+                        <span class="font-bold text-zinc-950">100% ОРИГИНАЛ</span>
+                    </div>
+                `;
+            } else {
+                infoBanner.innerHTML = '';
+            }
+
+            renderCatalog();
+        }
+
+        function renderCatalog() {
+            const grid = document.getElementById('catalog-grid');
+            const empty = document.getElementById('empty-state');
+            const query = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+
+            const filtered = products.filter(p => {
+                // Section matching
+                if (currentSection === 'in_stock' && p.status !== 'in_stock') return false;
+                if (currentSection === 'incoming' && !(p.status === 'incoming' || p.status === 'reserved')) return false;
+                if (currentSection === 'archive' && p.status !== 'archive') return false;
+
+                // Category matching
+                if (currentCategory !== 'all' && p.category !== currentCategory) return false;
+
+                // Search query matching
+                if (query) {
+                    const hay = `${p.brand} ${p.title} ${p.size} ${p.desc}`.toLowerCase();
+                    if (!hay.includes(query)) return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            grid.innerHTML = filtered.map(item => {
+                const meta = getStatusMeta(item.status);
+                const isAdmin = currentRole === 'buyer' || currentRole === 'seller';
+                const photoCount = item.photos?.length || 1;
+
+                return `
+                    <article onclick="openDetailModal('${item.id}')" class="group bg-white border border-zinc-200 hover:border-zinc-950 rounded-[2px] overflow-hidden flex flex-col cursor-pointer transition animate-fade-in">
+                        <!-- Image Box -->
+                        <div class="relative aspect-[4/4] bg-zinc-100 overflow-hidden">
+                            <img src="${item.photos[0]}" alt="${item.brand}" class="w-full h-full object-cover group-hover:scale-[1.03] transition duration-300 ${item.status === 'archive' ? 'grayscale opacity-75' : ''}">
+                            
+                            <!-- Status Badge -->
+                            <span class="absolute top-2 left-2 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-[2px] shadow-xs ${meta.badgeClass}">
+                                ${meta.text}
+                            </span>
+
+                            <!-- Size Pill -->
+                            <span class="absolute bottom-2 left-2 px-1.5 py-0.5 bg-white/90 backdrop-blur-xs text-zinc-900 text-[10px] font-bold rounded-[2px] border border-zinc-200">
+                                ${item.size}
+                            </span>
+
+                            ${photoCount > 1 ? `
+                                <span class="absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/70 text-white text-[9px] font-bold rounded-[2px]">
+                                    1/${photoCount}
+                                </span>
+                            ` : ''}
+
+                            ${isAdmin ? `
+                                <button onclick="event.stopPropagation(); openEditorModal('${item.id}')" class="absolute top-2 right-2 w-7 h-7 bg-zinc-950 text-white rounded-[2px] flex items-center justify-center text-xs shadow hover:bg-zinc-800" title="Редактировать">
+                                    ✎
+                                </button>
+                            ` : ''}
+                        </div>
+
+                        <!-- Card Text -->
+                        <div class="p-2.5 flex-1 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-[11px] font-extrabold uppercase tracking-wide text-zinc-950 line-clamp-1">
+                                    ${item.brand}
+                                </h3>
+                                <p class="text-[11px] text-zinc-500 line-clamp-2 leading-snug mt-0.5">
+                                    ${item.title}
+                                </p>
+                            </div>
+
+                            <div class="mt-2.5 pt-2 border-t border-zinc-100 flex items-center justify-between gap-1">
+                                <span class="text-xs font-extrabold text-zinc-950">
+                                    ${formatPrice(item.price)}
+                                </span>
+                                ${item.status === 'incoming' ? `
+                                    <span class="text-[10px] font-extrabold text-amber-600 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-[2px]">
+                                        Бронь 10 ⭐
+                                    </span>
+                                ` : item.status === 'in_stock' ? `
+                                    <span class="text-[10px] font-bold uppercase text-zinc-900 underline">
+                                        Купить →
+                                    </span>
+                                ` : ''}
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 6. PRODUCT DETAIL MODAL & CUSTOMER ACTIONS
+        // =========================================================================
+        function openDetailModal(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            activeProductId = id;
+
+            const meta = getStatusMeta(item.status);
+            const pill = document.getElementById('detail-status-pill');
+            pill.textContent = meta.text;
+            pill.className = `text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-[2px] ${meta.badgeClass}`;
+
+            // Main Image & Gallery Thumbs
+            const mainImg = document.getElementById('detail-main-img');
+            mainImg.src = item.photos[0];
+            const thumbs = document.getElementById('detail-thumbs');
+            if (item.photos.length > 1) {
+                thumbs.innerHTML = item.photos.map((src, idx) => `
+                    <button onclick="document.getElementById('detail-main-img').src='${src}'" class="w-12 h-12 rounded-[2px] overflow-hidden border-2 border-white shadow-md shrink-0 bg-zinc-200">
+                        <img src="${src}" class="w-full h-full object-cover">
+                    </button>
+                `).join('');
+            } else {
+                thumbs.innerHTML = '';
+            }
+
+            document.getElementById('detail-brand').textContent = item.brand;
+            document.getElementById('detail-price').textContent = formatPrice(item.price);
+            document.getElementById('detail-title').textContent = item.title;
+            document.getElementById('detail-size').textContent = item.size;
+            document.getElementById('detail-condition').textContent = item.condition || '9/10 винтаж';
+            document.getElementById('detail-measurements').textContent = item.measurements || 'Замеры будут добавлены по прибытии в РФ';
+            document.getElementById('detail-desc').textContent = item.desc || 'Оригинальный отборный винтаж.';
+
+            // Reserved notice
+            const resNote = document.getElementById('detail-reserved-note');
+            if (item.status === 'reserved') {
+                resNote.classList.remove('hidden');
+            } else {
+                resNote.classList.add('hidden');
+            }
+
+            // Admin controls inside modal
+            const adminBox = document.getElementById('detail-admin-actions');
+            const arriveBtn = document.getElementById('detail-arrive-btn');
+            if (currentRole === 'buyer' || currentRole === 'seller') {
+                adminBox.classList.remove('hidden');
+                document.getElementById('detail-edit-btn').onclick = () => {
+                    closeDetailModal();
+                    openEditorModal(item.id);
+                };
+
+                // Seller (@tatdimitriy) gets 1-click "Прибыло в РФ" for incoming/reserved items
+                if (currentRole === 'seller' && (item.status === 'incoming' || item.status === 'reserved')) {
+                    arriveBtn.classList.remove('hidden');
+                    arriveBtn.onclick = () => markArrivedInRussia(item.id);
+                } else {
+                    arriveBtn.classList.add('hidden');
+                }
+
+                document.getElementById('detail-toggle-reserve-btn').onclick = () => toggleReserveStatus(item.id);
+                document.getElementById('detail-sold-btn').onclick = () => markAsSold(item.id);
+            } else {
+                adminBox.classList.add('hidden');
+            }
+
+            // Customer Bottom CTA
+            const footer = document.getElementById('detail-customer-footer');
+            const tgText = encodeURIComponent(`Привет! Интересует из KOREAN ARCHIVE VINTAGE:\n${item.brand} — ${item.title}\nРазмер: ${item.size} | Цена: ${formatPrice(item.price)}`);
+            const sellerUrl = `https://t.me/tatdimitriy?text=${tgText}`;
+
+            if (item.status === 'in_stock') {
+                footer.innerHTML = `
+                    <a href="${sellerUrl}" target="_blank" onclick="copyOrderText('${item.id}')" class="w-full py-3.5 px-4 bg-zinc-950 hover:bg-zinc-800 text-white font-extrabold text-xs uppercase tracking-wider rounded-[2px] transition flex items-center justify-center gap-2">
+                        <span>Купить • Написать @tatdimitriy</span>
+                    </a>
+                `;
+            } else if (item.status === 'incoming') {
+                footer.innerHTML = `
+                    <div class="flex gap-2">
+                        <button onclick="openStarsModal('${item.id}')" class="flex-1 py-3.5 px-3 bg-amber-400 hover:bg-amber-500 text-zinc-950 font-extrabold text-xs uppercase tracking-wider rounded-[2px] transition flex items-center justify-center gap-1.5 shadow-xs">
+                            <span>Забронировать за 10 ⭐</span>
+                        </button>
+                        <a href="${sellerUrl}" target="_blank" class="py-3.5 px-3 border border-zinc-300 hover:border-zinc-950 text-zinc-900 font-bold text-xs uppercase rounded-[2px] flex items-center justify-center" title="Задать вопрос">
+                            Чат
+                        </a>
+                    </div>
+                `;
+            } else if (item.status === 'reserved') {
+                footer.innerHTML = `
+                    <a href="${sellerUrl}" target="_blank" class="w-full py-3.5 px-4 bg-zinc-200 text-zinc-700 font-bold text-xs uppercase tracking-wider rounded-[2px] flex items-center justify-center gap-2">
+                        <span>⭐ В резерве • Уточнить у @tatdimitriy</span>
+                    </a>
+                `;
+            } else {
+                footer.innerHTML = `
+                    <div class="w-full py-3 px-4 bg-zinc-100 text-zinc-400 font-bold text-xs uppercase tracking-wider rounded-[2px] text-center">
+                        Позиция продана (Архив)
+                    </div>
+                `;
+            }
+
+            document.getElementById('detail-modal').classList.remove('hidden');
+        }
+
+        function closeDetailModal() {
+            document.getElementById('detail-modal').classList.add('hidden');
+        }
+
+        function copyOrderText(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            const text = `Привет! Хочу забрать: ${item.brand} ${item.title} (Размер: ${item.size}, Цена: ${formatPrice(item.price)})`;
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            showToast('Текст заказа скопирован, открываем чат @tatdimitriy');
+        }
+
+        // =========================================================================
+        // 7. TELEGRAM STARS (10 ⭐) RESERVATION FLOW
+        // =========================================================================
+        function openStarsModal(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            activeProductId = id;
+
+            document.getElementById('stars-item-img').src = item.photos[0];
+            document.getElementById('stars-item-brand').textContent = item.brand;
+            document.getElementById('stars-item-title').textContent = item.title;
+            document.getElementById('stars-item-price').textContent = `${item.size} • ${formatPrice(item.price)}`;
+
+            const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user?.username;
+            if (tgUser) {
+                document.getElementById('stars-buyer-nick').value = '@' + tgUser;
+            }
+
+            document.getElementById('stars-modal').classList.remove('hidden');
+        }
+
+        function closeStarsModal() {
+            document.getElementById('stars-modal').classList.add('hidden');
+        }
+
+        function confirmStarsReservation() {
+            const item = products.find(p => p.id === activeProductId);
+            if (!item) return;
+
+            const buyerNick = document.getElementById('stars-buyer-nick').value.trim() || 'Покупатель TG';
+            item.status = 'reserved';
+            item.reservedBy = buyerNick;
+            saveState();
+
+            closeStarsModal();
+            closeDetailModal();
+            renderAll();
+            showToast(`⭐ Бронь 10 Stars оформлена! Вещь в резерве`);
+        }
+
+        // =========================================================================
+        // 8. DUAL ADMIN ACTIONS (@funk3punk & @tatdimitriy)
+        // =========================================================================
+        function markArrivedInRussia(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            item.status = 'in_stock';
+            saveState();
+            closeDetailModal();
+            setSection('in_stock');
+            showToast('Позиция переведена в «В наличии (РФ)»!');
+        }
+
+        function toggleReserveStatus(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            item.status = item.status === 'reserved' ? 'incoming' : 'reserved';
+            saveState();
+            openDetailModal(id);
+            renderAll();
+            showToast(item.status === 'reserved' ? 'Поставлен статус В РЕЗЕРВЕ' : 'Резерв снят');
+        }
+
+        function markAsSold(id) {
+            const item = products.find(p => p.id === id);
+            if (!item) return;
+            item.status = 'archive';
+            saveState();
+            closeDetailModal();
+            renderAll();
+            showToast('Позиция перемещена в Архив');
+        }
+
+        // Add / Edit Form Modal
+        function openEditorModal(id = null) {
+            const form = document.getElementById('product-form');
+            form.reset();
+            const delBtn = document.getElementById('delete-product-btn');
+
+            if (id) {
+                const item = products.find(p => p.id === id);
+                if (!item) return;
+                document.getElementById('editor-modal-title').textContent = 'Редактировать позицию';
+                document.getElementById('edit-id').value = item.id;
+                document.getElementById('edit-brand').value = item.brand;
+                document.getElementById('edit-category').value = item.category;
+                document.getElementById('edit-title').value = item.title;
+                document.getElementById('edit-size').value = item.size;
+                document.getElementById('edit-price').value = item.price;
+                document.getElementById('edit-condition').value = item.condition || '';
+                document.getElementById('edit-status').value = item.status;
+                document.getElementById('edit-measurements').value = item.measurements || '';
+                document.getElementById('edit-desc').value = item.desc || '';
+                editorPhotosBuffer = [...item.photos];
+                delBtn.classList.remove('hidden');
+            } else {
+                document.getElementById('editor-modal-title').textContent =
+                    currentRole === 'buyer' ? 'Новая закупка (Корея → Скоро в РФ)' : 'Добавить товар в каталог';
+                document.getElementById('edit-id').value = '';
+                // Default status depends on who adds the item!
+                document.getElementById('edit-status').value = currentRole === 'buyer' ? 'incoming' : 'in_stock';
+                document.getElementById('edit-condition').value = '9/10 винтаж';
+                editorPhotosBuffer = [];
+                delBtn.classList.add('hidden');
+            }
+
+            renderEditorPhotos();
+            document.getElementById('editor-modal').classList.remove('hidden');
+        }
+
+        function closeEditorModal() {
+            document.getElementById('editor-modal').classList.add('hidden');
+        }
+
+        function handlePhotoUpload(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    // Resize via canvas so localStorage stays light and snappy
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxDim = 800;
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                            else { w = Math.round(w * maxDim / h); h = maxDim; }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        editorPhotosBuffer.push(canvas.toDataURL('image/jpeg', 0.82));
+                        renderEditorPhotos();
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderEditorPhotos() {
+            const box = document.getElementById('editor-photos-preview');
+            if (!editorPhotosBuffer.length) {
+                box.innerHTML = `<p class="text-[11px] text-zinc-400 italic">Фото не выбраны (будет поставлена заглушка бренда)</p>`;
+                return;
+            }
+            box.innerHTML = editorPhotosBuffer.map((src, idx) => `
+                <div class="relative w-16 h-16 rounded-[2px] overflow-hidden border border-zinc-300 shrink-0 bg-zinc-100">
+                    <img src="${src}" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeEditorPhoto(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 bg-black/80 text-white text-[10px] flex items-center justify-center rounded-[2px]">✕</button>
+                </div>
+            `).join('');
+        }
+
+        function removeEditorPhoto(idx) {
+            editorPhotosBuffer.splice(idx, 1);
+            renderEditorPhotos();
+        }
+
+        function saveProductForm(event) {
+            event.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const brand = document.getElementById('edit-brand').value.trim().toUpperCase();
+            const category = document.getElementById('edit-category').value;
+            const title = document.getElementById('edit-title').value.trim();
+            const size = document.getElementById('edit-size').value.trim();
+            const price = Number(document.getElementById('edit-price').value) || 0;
+            const condition = document.getElementById('edit-condition').value.trim();
+            const status = document.getElementById('edit-status').value;
+            const measurements = document.getElementById('edit-measurements').value.trim();
+            const desc = document.getElementById('edit-desc').value.trim();
+
+            const finalPhotos = editorPhotosBuffer.length > 0
+                ? editorPhotosBuffer
+                : [createGarmentArt({ type: category === 'bags' ? 'makavelic_bag' : 'umbro_sherpa', label: brand, sublabel: title.toUpperCase() })];
+
+            if (id) {
+                const idx = products.findIndex(p => p.id === id);
+                if (idx !== -1) {
+                    products[idx] = {
+                        ...products[idx],
+                        brand, category, title, size, price, condition, status, measurements, desc,
+                        photos: finalPhotos
+                    };
+                }
+                showToast('Изменения сохранены');
+            } else {
+                const newItem = {
+                    id: 'item-' + Date.now(),
+                    brand, category, title, size, price, condition, status, measurements, desc,
+                    reservedBy: '',
+                    photos: finalPhotos
+                };
+                products.unshift(newItem);
+                showToast('Новая позиция опубликована!');
+            }
+
+            saveState();
+            closeEditorModal();
+
+            // Switch to relevant tab so user sees their item immediately
+            if (status === 'in_stock') currentSection = 'in_stock';
+            else if (status === 'incoming' || status === 'reserved') currentSection = 'incoming';
+            else if (status === 'archive') currentSection = 'archive';
+
+            renderAll();
+        }
+
+        function deleteCurrentProduct() {
+            const id = document.getElementById('edit-id').value;
+            if (!id) return;
+            products = products.filter(p => p.id !== id);
+            saveState();
+            closeEditorModal();
+            renderAll();
+            showToast('Позиция удалена');
+        }
+
+        // =========================================================================
+        // 9. UTILITIES (Info Modal & Toast)
+        // =========================================================================
+        function openInfoModal() {
+            document.getElementById('info-modal').classList.remove('hidden');
+        }
+        function closeInfoModal() {
+            document.getElementById('info-modal').classList.add('hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+        }
+
+        // Initialize App on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
