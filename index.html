@@ -144,6 +144,17 @@
     }
     .badge.stock { background: var(--badge-stock-bg); color: var(--badge-stock); }
     .badge.way { background: var(--badge-way-bg); color: var(--badge-way); }
+    .photo-count {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      background: rgba(17,17,17,0.72);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 999px;
+    }
     .info {
       padding: 10px;
       display: flex;
@@ -163,6 +174,16 @@
     .meta {
       font-size: 11px;
       color: var(--muted);
+    }
+    .meas-preview {
+      font-size: 10px;
+      color: var(--muted);
+      background: var(--bg);
+      border-radius: 6px;
+      padding: 4px 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .price-row {
       margin-top: auto;
@@ -191,6 +212,7 @@
       line-height: 1.6;
     }
     footer a { color: var(--text); font-weight: 600; text-decoration: none; }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -205,7 +227,7 @@
       background: var(--card);
       width: 100%;
       max-width: 520px;
-      max-height: 90vh;
+      max-height: 92vh;
       border-radius: 20px 20px 0 0;
       overflow-y: auto;
       padding-bottom: 24px;
@@ -233,7 +255,30 @@
       background: #eaeae5;
       display: block;
     }
+    .thumbs {
+      display: flex;
+      gap: 8px;
+      padding: 10px 16px 0;
+      overflow-x: auto;
+    }
+    .thumb {
+      width: 56px;
+      height: 72px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .thumb.active { border-color: var(--accent); }
     .modal-body { padding: 16px; }
+    .modal-sku {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
     .modal-title { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
     .modal-price { font-size: 20px; font-weight: 800; margin-bottom: 12px; }
     .detail-block {
@@ -250,8 +295,21 @@
       font-weight: 700;
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 8px;
     }
+    .meas-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .meas-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .meas-k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .meas-v { font-size: 13px; font-weight: 700; margin-top: 2px; }
     .modal-cta {
       display: block;
       width: 100%;
@@ -336,4 +394,338 @@
           continue;
         } else if (c === "\n") {
           row.push(field.trim());
-          if (row.
+          if (row.some(cell => cell !== "")) rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += c;
+        }
+      }
+    }
+    if (field !== "" || row.length > 0) {
+      row.push(field.trim());
+      if (row.some(cell => cell !== "")) rows.push(row);
+    }
+    return rows;
+  }
+
+  function findHeaderRowIndex(rows) {
+    const markers = ["название", "товар", "артикул", "цена", "статус", "размер", "бренд"];
+    let bestIdx = 0;
+    let bestScore = -1;
+    const limit = Math.min(rows.length, 10);
+    for (let i = 0; i < limit; i++) {
+      const rowText = rows[i].join(" ").toLowerCase();
+      let score = 0;
+      for (const m of markers) {
+        if (rowText.includes(m)) score++;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function findCol(headers, keywords) {
+    const lower = headers.map(h => h.toLowerCase());
+    for (const kw of keywords) {
+      const idx = lower.findIndex(h => h.includes(kw.toLowerCase()));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function normalizeImageUrl(url) {
+    if (!url) return "";
+    const trimmed = url.trim();
+    const driveMatch = trimmed.match(/drive\.google\.com\/file\/d\/([^\/]+)/);
+    if (driveMatch) {
+      return `https://drive.google.com/uc?export=view&id=${driveMatch[1]}`;
+    }
+    const driveIdMatch = trimmed.match(/[?&]id=([^&]+)/);
+    if (trimmed.includes("drive.google.com") && driveIdMatch) {
+      return `https://drive.google.com/uc?export=view&id=${driveIdMatch[1]}`;
+    }
+    return trimmed;
+  }
+
+  function parsePhotos(raw) {
+    if (!raw) return [];
+    return String(raw)
+      .split(/[\n,;|\s]+/)
+      .map(s => s.trim())
+      .filter(s => /^https?:\/\//i.test(s) || s.includes("drive.google.com"))
+      .map(normalizeImageUrl);
+  }
+
+  function isJunkRow(title, rowText) {
+    const t = String(title || "").trim().toLowerCase();
+    const all = String(rowText || "").trim().toLowerCase();
+    if (!t) return true;
+    const junkExact = ["название", "товар", "артикул", "управление ассортиментом", "итого", "всего", "каталог товаров"];
+    if (junkExact.includes(t)) return true;
+    if (all.includes("управление ассортиментом")) return true;
+    if (/^(итого|всего)\b/.test(t)) return true;
+    return false;
+  }
+
+  function formatPrice(raw) {
+    if (!raw) return "Цена по запросу";
+    const num = parseFloat(String(raw).replace(/[^\d.,]/g, "").replace(",", "."));
+    if (isNaN(num)) return raw;
+    return num.toLocaleString("ru-RU") + " ₽";
+  }
+
+  function escapeHtml(str) {
+    return String(str || "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  async function loadCatalog() {
+    try {
+      const res = await fetch(CSV_URL + "&_t=" + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const csvText = await res.text();
+      const rows = parseCSV(csvText);
+      if (rows.length < 2) {
+        document.getElementById("content").innerHTML = `<div class="state-box">В таблице пока нет товаров. Добавь первую строку в лист «Каталог товаров».</div>`;
+        return;
+      }
+
+      const headerIdx = findHeaderRowIndex(rows);
+      const headers = rows[headerIdx];
+
+      const idxSku = findCol(headers, ["артикул", "sku", "код"]);
+      const idxTitle = findCol(headers, ["название", "товар", "наименование", "title", "name"]);
+      const idxBrand = findCol(headers, ["бренд", "brand"]);
+      const idxCat = findCol(headers, ["категория", "тип", "category"]);
+      const idxSize = findCol(headers, ["размер", "size"]);
+      const idxMeasText = findCol(headers, ["описание замеров", "замеры (витрина)", "замеры для витрины"]);
+      const idxPrice = findCol(headers, ["цена продаж", "цена", "price", "стоимость"]);
+      const idxStatus = findCol(headers, ["статус", "status"]);
+      const idxLoc = findCol(headers, ["локация", "где", "location"]);
+      const idxPhoto = findCol(headers, ["ссылка на фото", "фото", "photo", "image"]);
+      const idxCond = findCol(headers, ["состояние", "condition"]);
+
+      const measureCols = [
+        { label: "Плечи", keys: ["плеч", "shoulder"] },
+        { label: "Грудь / ПОГ", keys: ["груд", "пог", "chest"] },
+        { label: "Длина", keys: ["длин", "length"] },
+        { label: "Рукав", keys: ["рукав", "sleeve"] },
+        { label: "Пояс", keys: ["пояс", "waist"] },
+        { label: "Бёдра", keys: ["бедр", "бёдр", "hip"] },
+        { label: "Выход", keys: ["выход", "hem", "leg"] },
+        { label: "Стелька", keys: ["стельк", "insole"] }
+      ].map(m => ({ ...m, idx: findCol(headers, m.keys) })).filter(m => m.idx !== -1);
+
+      allItems = [];
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const r = rows[i];
+        const title = idxTitle !== -1 ? r[idxTitle] : (r[1] || r[0] || "");
+        if (isJunkRow(title, r.join(" "))) continue;
+
+        const statusRaw = ((idxStatus !== -1 ? r[idxStatus] : "") + " " + (idxLoc !== -1 ? r[idxLoc] : "")).toLowerCase();
+        if (statusRaw.includes("продано") || statusRaw.includes("sold")) continue;
+
+        const isStock = statusRaw.includes("наличии") || statusRaw.includes("рф") || statusRaw.includes("росси") || statusRaw.includes("москв");
+        const isWay = statusRaw.includes("пути") || statusRaw.includes("коре") || statusRaw.includes("скоро") || statusRaw.includes("закуп");
+        const bucket = isStock ? "stock" : (isWay ? "way" : "stock");
+
+        const measurements = measureCols
+          .map(m => ({ label: m.label, value: (r[m.idx] || "").trim() }))
+          .filter(m => m.value && m.value !== "-" && m.value !== "—");
+
+        const photos = parsePhotos(idxPhoto !== -1 ? r[idxPhoto] : "");
+
+        allItems.push({
+          id: i,
+          sku: idxSku !== -1 ? r[idxSku] : "",
+          title,
+          brand: idxBrand !== -1 ? r[idxBrand] : "",
+          category: (idxCat !== -1 && r[idxCat]) ? r[idxCat] : "Другое",
+          size: idxSize !== -1 ? r[idxSize] : "",
+          measurements,
+          measurementsText: idxMeasText !== -1 ? r[idxMeasText] : "",
+          condition: idxCond !== -1 ? r[idxCond] : "",
+          price: idxPrice !== -1 ? r[idxPrice] : "",
+          photos,
+          bucket
+        });
+      }
+
+      updateTabs();
+      renderCategories();
+      renderGrid();
+    } catch (err) {
+      document.getElementById("content").innerHTML = `<div class="state-box">Не удалось загрузить таблицу.<br/>Проверь, что лист «Каталог товаров» опубликован в интернет.</div>`;
+    }
+  }
+
+  function updateTabs() {
+    const stockCount = allItems.filter(x => x.bucket === "stock").length;
+    const wayCount = allItems.filter(x => x.bucket === "way").length;
+    document.getElementById("tabStock").textContent = `В наличии (${stockCount})`;
+    document.getElementById("tabWay").textContent = `Скоро в РФ (${wayCount})`;
+  }
+
+  function renderCategories() {
+    const itemsInTab = allItems.filter(x => x.bucket === activeTab);
+    const cats = ["Все", ...new Set(itemsInTab.map(x => x.category).filter(Boolean))];
+    if (!cats.includes(activeCat)) activeCat = "Все";
+
+    const bar = document.getElementById("catsBar");
+    bar.innerHTML = cats.map(c =>
+      `<button class="cat ${c === activeCat ? "active" : ""}" data-cat="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+    ).join("");
+
+    bar.querySelectorAll(".cat").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeCat = btn.dataset.cat;
+        renderCategories();
+        renderGrid();
+      });
+    });
+  }
+
+  function renderGrid() {
+    let list = allItems.filter(x => x.bucket === activeTab);
+    if (activeCat !== "Все") list = list.filter(x => x.category === activeCat);
+
+    const container = document.getElementById("content");
+    if (!list.length) {
+      container.innerHTML = `<div class="state-box">В этом разделе пока пусто.</div>`;
+      return;
+    }
+
+    container.innerHTML = `<div class="grid">${list.map(item => {
+      const mainPhoto = item.photos[0] || "";
+      const previewMeas = item.measurements.length
+        ? item.measurements.slice(0, 3).map(m => `${m.label}: ${m.value}`).join(" · ")
+        : item.measurementsText;
+
+      return `
+        <div class="card" data-id="${item.id}">
+          <div class="img-wrap">
+            ${mainPhoto
+              ? `<img src="${escapeHtml(mainPhoto)}" alt="${escapeHtml(item.title)}" loading="lazy" onerror="this.outerHTML='<div class=no-img>Фото недоступно</div>'" />`
+              : `<div class="no-img">Нет фото</div>`}
+            <div class="badge ${item.bucket === "stock" ? "stock" : "way"}">
+              ${item.bucket === "stock" ? "В наличии" : "Скоро в РФ"}
+            </div>
+            ${item.photos.length > 1 ? `<div class="photo-count">${item.photos.length} фото</div>` : ""}
+          </div>
+          <div class="info">
+            <div class="title">${escapeHtml(item.title)}</div>
+            <div class="meta">${escapeHtml([item.brand, item.size].filter(Boolean).join(" · "))}</div>
+            ${previewMeas ? `<div class="meas-preview">${escapeHtml(previewMeas)}</div>` : ""}
+            <div class="price-row">
+              <div class="price">${escapeHtml(formatPrice(item.price))}</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("")}</div>`;
+
+    container.querySelectorAll(".card").forEach(card => {
+      card.addEventListener("click", () => {
+        const item = allItems.find(x => x.id === Number(card.dataset.id));
+        if (item) openModal(item);
+      });
+    });
+  }
+
+  function openModal(item) {
+    const seller = item.bucket === "stock" ? "tatdimitriy" : "funk3punk";
+    const msgText = encodeURIComponent(
+      `Привет! Интересует вещь из KOREAN ARCHIVE: ${item.title}${item.sku ? " [" + item.sku + "]" : ""}${item.size ? " (" + item.size + ")" : ""}, цена ${formatPrice(item.price)}.`
+    );
+    const tgLink = `https://t.me/${seller}?text=${msgText}`;
+
+    const photosHtml = item.photos.length ? `
+      <img class="modal-img" id="modalMainImg" src="${escapeHtml(item.photos[0])}" alt="${escapeHtml(item.title)}" />
+      ${item.photos.length > 1 ? `
+        <div class="thumbs">
+          ${item.photos.map((p, idx) => `
+            <img class="thumb ${idx === 0 ? "active" : ""}" data-src="${escapeHtml(p)}" src="${escapeHtml(p)}" alt="Фото ${idx + 1}" />
+          `).join("")}
+        </div>
+      ` : ""}
+    ` : "";
+
+    const measGridHtml = item.measurements.length ? `
+      <div class="detail-block">
+        <div class="detail-label">Параметры размеров</div>
+        <div class="meas-grid">
+          ${item.measurements.map(m => `
+            <div class="meas-item">
+              <div class="meas-k">${escapeHtml(m.label)}</div>
+              <div class="meas-v">${escapeHtml(m.value)}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : "";
+
+    const mc = document.getElementById("modalContent");
+    mc.innerHTML = `
+      ${photosHtml}
+      <div class="modal-body">
+        ${item.sku ? `<div class="modal-sku">Артикул: ${escapeHtml(item.sku)}</div>` : ""}
+        <div class="modal-title">${escapeHtml(item.title)}</div>
+        <div class="modal-price">${escapeHtml(formatPrice(item.price))}</div>
+        ${(item.brand || item.size || item.condition) ? `
+          <div class="detail-block">
+            <div class="detail-label">Характеристики</div>
+            ${item.brand ? `Бренд: ${escapeHtml(item.brand)}\n` : ""}${item.size ? `Размер: ${escapeHtml(item.size)}\n` : ""}${item.condition ? `Состояние: ${escapeHtml(item.condition)}` : ""}
+          </div>
+        ` : ""}
+        ${measGridHtml}
+        ${item.measurementsText ? `
+          <div class="detail-block">
+            <div class="detail-label">Дополнительные замеры</div>
+            ${escapeHtml(item.measurementsText)}
+          </div>
+        ` : ""}
+        <a class="modal-cta" href="${tgLink}" target="_blank">
+          ${item.bucket === "stock" ? "Купить · Написать @tatdimitriy" : "Уточнить · Написать @funk3punk"}
+        </a>
+      </div>
+    `;
+
+    mc.querySelectorAll(".thumb").forEach(th => {
+      th.addEventListener("click", () => {
+        mc.querySelectorAll(".thumb").forEach(x => x.classList.remove("active"));
+        th.classList.add("active");
+        const mainImg = document.getElementById("modalMainImg");
+        if (mainImg) mainImg.src = th.dataset.src;
+      });
+    });
+
+    document.getElementById("modalBackdrop").classList.add("open");
+  }
+
+  document.getElementById("modalClose").addEventListener("click", () => {
+    document.getElementById("modalBackdrop").classList.remove("open");
+  });
+  document.getElementById("modalBackdrop").addEventListener("click", (e) => {
+    if (e.target.id === "modalBackdrop") e.target.classList.remove("open");
+  });
+
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      activeCat = "Все";
+      renderCategories();
+      renderGrid();
+    });
+  });
+
+  loadCatalog();
+</script>
+</body>
+</html>
